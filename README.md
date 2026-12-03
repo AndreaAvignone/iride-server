@@ -4,8 +4,6 @@
 
 # iride-server
 
-![CI](https://github.com/AndreaAvignone/iride-server/actions/workflows/ci.yml/badge.svg)
-
 A self-hosted home server on a Raspberry Pi 4B. It runs a few everyday services (document management, network-wide ad blocking, LAN file storage) and doubles as a staging environment for the Docker-based systems I develop.
 
 Persistent data lives on an SSD attached to the Pi, which is also used to share files across the local network.
