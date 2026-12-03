@@ -4,7 +4,7 @@
 
 # iride-server
 
-![CI](https://github.com/AndreaAvignone/iride-server/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/AndreaAvignone/iride-server/actions/workflows/ci.yml/badge.svg)](https://github.com/AndreaAvignone/iride-server/actions/workflows/ci.yml)
 
 A self-hosted home server on a Raspberry Pi 4B. It runs a few everyday services (document management, network-wide ad blocking, LAN file storage) and doubles as a staging environment for the Docker-based systems I develop.
 
