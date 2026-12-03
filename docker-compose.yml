@@ -1,0 +1,197 @@
+services:
+  adguard:
+    image: adguard/adguardhome:v0.107.71
+    container_name: adguardhome
+    restart: unless-stopped
+    volumes:
+      - /data/adguard/work:/opt/adguardhome/work
+      - /data/adguard/conf:/opt/adguardhome/conf
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "3005:80/tcp"  # 80 is taken by nginx
+      - "3000:3000/tcp"
+    networks:
+      - iride-net
+
+  db:
+    image: postgres:15
+    restart: unless-stopped
+    volumes:
+      - /data/paperless/db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - iride-net
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    networks:
+      - iride-net
+
+  paperless:
+    image: ghcr.io/paperless-ngx/paperless-ngx:2.20.6
+    container_name: paperless-ngx
+    restart: unless-stopped
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    environment:
+      PAPERLESS_FILENAME_FORMAT: "{{document_type}}/{{correspondent}}/{{title}}"
+      PAPERLESS_REDIS: redis://redis:6379
+      PAPERLESS_DBHOST: db
+      PAPERLESS_ALLOWED_HOSTS: "*"
+      PAPERLESS_OCR_LANGUAGE: ita+eng
+      PAPERLESS_TIME_ZONE: Europe/Rome
+      PAPERLESS_ADMIN_USER: ${PAPERLESS_ADMIN_USER}
+      PAPERLESS_DBPASS: ${PAPERLESS_DBPASS}
+      PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_ADMIN_PASSWORD}
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: https://paperless.iride.local,https://${IP_ADDRESS}/
+      # --- Raspberry Pi tuning ---
+      PAPERLESS_WEBSERVER_WORKERS: 1
+      PAPERLESS_TASK_WORKERS: 1
+      # Global thread cap for OCR
+      PAPERLESS_OCR_THREADS_MAX: 1
+      PAPERLESS_OCR_MODE: skip_noarchive
+      # Cap pages so huge PDFs cannot exhaust RAM
+      PAPERLESS_OCR_PAGES: 50
+      # Cheaper thumbnail generation
+      PAPERLESS_OPTIMIZE_THUMBNAILS: "false"
+    volumes:
+      - /data/paperless/data:/usr/src/paperless/data
+      - /data/paperless/media:/usr/src/paperless/media
+      - /data/paperless/consume:/usr/src/paperless/consume
+    networks:
+      - iride-net
+    # --- Hardware limits ---
+    deploy:
+      resources:
+        limits:
+          memory: 2000M  # Docker stops the container before the kernel OOM killer picks a victim
+        reservations:
+          memory: 512M
+
+  homepage:
+    image: gethomepage/homepage:v1.10.1
+    container_name: homepage
+    restart: unless-stopped
+    ports:
+      - "8080:3000"
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: "*"
+      HOMEPAGE_VAR_ADGUARD_PASSWORD: "${ADGUARD_PASSWORD}"
+      HOMEPAGE_VAR_INFLUXDB_TOKEN: "${INFLUXDB_TOKEN}"
+      HOMEPAGE_VAR_INFLUXDB_ORG: "${INFLUXDB_ORG}"
+      HOMEPAGE_VAR_INFLUXDB_BUCKET: "${INFLUXDB_BUCKET}"
+      HOMEPAGE_VAR_GRAFANA_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD}"
+    volumes:
+      - /data/homepage/config:/app/config
+      - /data:/data:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - iride-net
+
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /data/nginx/conf.d:/etc/nginx/conf.d:ro
+      - /data/nginx/html:/usr/share/nginx/html:ro
+      - /data/nginx/certs:/etc/nginx/certs:ro
+    networks:
+      - iride-net
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    restart: unless-stopped
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USERNAME}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASSWORD}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN}
+    ports:
+      - "8086:8086"
+    volumes:
+      - /data/influxdb/data:/var/lib/influxdb2
+    networks:
+      - iride-net
+
+  grafana:
+    image: grafana/grafana-oss:12.3.3
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      - GF_SERVER_ROOT_URL=https://grafana.iride.local
+    ports:
+      - "3001:3000"
+    volumes:
+      - /data/grafana:/var/lib/grafana
+    networks:
+      - iride-net
+
+  mosquitto:
+    image: eclipse-mosquitto:2.1.2-alpine
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - /data/mosquitto/config:/mosquitto/config
+      - /data/mosquitto/data:/mosquitto/data
+    networks:
+      - iride-net
+
+  # Optional diagnostics, not started by default:
+  #   docker compose --profile diagnostics up -d netdata
+  netdata:
+    image: netdata/netdata:stable
+    container_name: netdata
+    profiles: ["diagnostics"]
+    restart: "no"
+    cap_add:
+      - SYS_PTRACE
+      - SYS_ADMIN
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - netdataconfig:/etc/netdata
+      - netdatalib:/var/lib/netdata
+      - netdatacache:/var/cache/netdata
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - iride-net
+    deploy:
+      resources:
+        limits:
+          memory: 300M
+
+volumes:
+  netdataconfig:
+  netdatalib:
+  netdatacache:
+
+networks:
+  iride-net:
+    driver: bridge
