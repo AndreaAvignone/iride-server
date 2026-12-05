@@ -6,9 +6,9 @@
 
 [![CI](https://github.com/AndreaAvignone/iride-server/actions/workflows/ci.yml/badge.svg)](https://github.com/AndreaAvignone/iride-server/actions/workflows/ci.yml)
 
-A self-hosted home server on a Raspberry Pi 4B. It runs a few everyday services (document management, network-wide ad blocking, LAN file storage) and doubles as a staging environment for the Docker-based systems I develop.
+A self-hosted home server on a Raspberry Pi 4B. It runs a few everyday services (document management, network-wide ad blocking, LAN file sharing) and doubles as a staging environment for the Docker-based systems I develop.
 
-Persistent data lives on an SSD attached to the Pi, which is also used to share files across the local network.
+Persistent data lives on an SSD attached to the Pi. Part of it is shared on the local network with Samba (SMB), so the files are reachable from any device at home.
 
 The repo also includes the small hardware and OS-level pieces that keep a Pi stable 24/7: a temperature-driven fan controller and a night mode that cuts resource usage.
 
@@ -30,6 +30,8 @@ Everything runs with Docker Compose on a shared bridge network (`iride-net`).
 | [Grafana](https://grafana.com/) | Dashboards and alerts on top of InfluxDB | 3001 |
 | [Homepage](https://gethomepage.dev/) | Landing page with service status | 8080 |
 | [Mosquitto](https://mosquitto.org/) | MQTT broker for IoT experiments | 1883 |
+
+Samba instead runs on the host. It relies on the host's users and file permissions and on network discovery, and file sharing stays available when the stack is stopped.
 
 ## Architecture
 
@@ -56,10 +58,16 @@ flowchart LR
 iride-server/
 ├── docker-compose.yml
 ├── .env.example
+├── .gitignore
+├── LICENSE
 ├── README.md
+├── .github/workflows/ci.yml
+├── docs/                    # images used in this README
+├── tests/                   # unit tests for the fan logic
 └── service/
     ├── fan_controller/      # PWM fan control + telemetry
     │   ├── fan_controller.py
+    │   ├── fancontrol.service
     │   └── requirements.txt
     └── power_saving/        # night / day mode scripts
         ├── night.sh
@@ -84,11 +92,12 @@ Persistent data lives under `/data` and is not part of the repo (see below).
 
 ## Not included in this repo
 
-The per-service configuration files live under `/data` and are kept out of the repo, since they contain local configurationsß and credentials:
+The per-service configuration files live under `/data` and are kept out of the repo, since they contain local configuration and credentials:
 
+- Samba: share definitions and users (`/etc/samba/smb.conf`)
 - Nginx: virtual hosts and TLS certificates
 - AdGuard Home: DNS settings and users
-- Mosquitto: broker configuration 
+- Mosquitto: broker configuration
 - Homepage: dashboard layout and widgets
 - Grafana: dashboards, data sources and alert rules (including the Discord contact point)
 
