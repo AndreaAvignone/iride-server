@@ -33,6 +33,16 @@ Everything runs with Docker Compose on a shared bridge network (`iride-net`).
 
 Samba instead runs on the host. It relies on the host's users and file permissions and on network discovery, and file sharing stays available when the stack is stopped.
 
+## Personal needs I'm trying to cover
+This project idea started from real needs I experience:
+
+- I've owned a Raspberry Pi 4B for 6+ years. At first I used it for prototyping, labs and simple experiments, but modern laptops are far faster, so it no longer made sense to use it as a daily desktop. Time for a new life: a headless home server, managed over SSH only.
+- I've always used the Pi to run databases and server services for my projects (e.g., IoT). Now I can make that setup official and build a more professional infrastructure, instead of running everything on a desktop OS.
+- I wanted useful services such as ad blocking and monitoring dashboards to check performance, bottlenecks and issues. This way I'm ready for future projects without building everything from scratch.
+- I still use my laptop for development and coding, but I needed a machine for staging and hosting the services I build for myself and my personal life. This keeps the environments separate and stops my laptop from running 24/7 services.
+- A single place to collect, store and consult my digital resources (e.g., papers, documents).
+- Lastly... it was fun!
+
 ## Architecture
 
 ```mermaid
